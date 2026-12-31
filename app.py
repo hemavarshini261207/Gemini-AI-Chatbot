@@ -1,224 +1,123 @@
 
-import streamlit as st
 import os
+import streamlit as st
 from dotenv import load_dotenv
 from google import genai
 
-# ==========================================
-# 1. LOAD API KEY
-# ==========================================
-
+# Load environment variables
 load_dotenv()
+
+# Read API key from local .env or Streamlit Cloud Secrets
 API_KEY = os.getenv("GEMINI_API_KEY")
 
-# ==========================================
-# 2. PAGE CONFIGURATION
-# ==========================================
+if not API_KEY:
+    try:
+        API_KEY = st.secrets.get("GEMINI_API_KEY")
+    except (FileNotFoundError, KeyError):
+        API_KEY = None
 
+# Page configuration
 st.set_page_config(
     page_title="Gemini AI Chatbot",
     page_icon="🤖",
-    layout="centered",
-    initial_sidebar_state="expanded"
+    layout="centered"
 )
 
-# ==========================================
-# 3. CUSTOM LIGHT THEME
-# ==========================================
-
+# Custom styling
 st.markdown("""
 <style>
-
-/* Main application background */
 .stApp {
-    background-color: #F3F6FC;
-    color: #222222;
+    background-color: #f5f7fb;
+    color: #202124;
 }
 
-/* Main heading */
-.main-title {
-    text-align: center;
-    font-size: 38px;
-    font-weight: bold;
-    color: #174EA6;
-    padding: 15px;
+h1, h2, h3, p, label {
+    color: #202124 !important;
 }
 
-/* Subtitle */
-.subtitle {
-    text-align: center;
-    font-size: 16px;
-    color: #444444;
-    margin-bottom: 20px;
-}
-
-/* Chat message boxes */
 .stChatMessage {
-    background-color: #FFFFFF;
-    border: 1px solid #DCE3EF;
-    border-radius: 15px;
-    padding: 15px;
-    color: #222222;
+    background-color: white;
+    border-radius: 12px;
+    padding: 12px;
+    border: 1px solid #e0e0e0;
 }
 
-/* All Markdown text */
-.stMarkdown,
-.stMarkdown p,
-.stMarkdown li,
-.stMarkdown h1,
-.stMarkdown h2,
-.stMarkdown h3,
-.stMarkdown strong {
-    color: #222222;
+.stChatMessage p {
+    color: #202124 !important;
 }
 
-/* Sidebar */
-section[data-testid="stSidebar"] {
-    background-color: #E8EFFB;
+.stTextInput input {
+    color: #202124;
 }
-
-/* Input area */
-.stChatInput {
-    background-color: #FFFFFF;
-}
-
-/* Divider */
-hr {
-    border-color: #DCE3EF;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# 4. HEADER
-# ==========================================
+# App title
+st.title("🤖 Gemini AI Chatbot")
+st.caption("Your friendly AI assistant – Ask me anything!")
 
-st.markdown(
-    '<div class="main-title">🤖 Gemini AI Chatbot</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">'
-    'Your intelligent AI assistant – Ask me anything!'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-st.divider()
-
-# ==========================================
-# 5. API KEY VALIDATION
-# ==========================================
-
+# Check API key
 if not API_KEY:
-    st.error("Gemini API key not found!")
-    st.info("Add GEMINI_API_KEY to your .env file.")
+    st.error(
+        "Gemini API key not found. "
+        "Please add GEMINI_API_KEY in Streamlit Secrets."
+    )
     st.stop()
 
-# ==========================================
-# 6. CONNECT TO GEMINI
-# ==========================================
+# Create Gemini client
+client = genai.Client(api_key=API_KEY)
 
-try:
-    client = genai.Client(api_key=API_KEY)
-except Exception as error:
-    st.error(f"Connection error: {error}")
-    st.stop()
-
-# ==========================================
-# 7. INITIALIZE CHAT HISTORY
-# ==========================================
-
+# Initialize chat history
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# ==========================================
-# 8. SIDEBAR SETTINGS
-# ==========================================
-
+# Sidebar
 with st.sidebar:
-
-    st.title("⚙️ Settings")
-
-    st.write("Welcome to Gemini AI!")
-
-    st.divider()
+    st.header("⚙️ Settings")
+    st.write("Welcome to Gemini AI Chatbot!")
 
     if st.button("🗑️ Clear Chat", use_container_width=True):
-
         st.session_state.messages = []
         st.rerun()
 
-    st.divider()
+    st.info("Powered by Google Gemini")
 
-    st.subheader("About")
-
-    st.write(
-        "This chatbot uses Google Gemini AI "
-        "to answer questions and help users."
-    )
-
-    st.caption("Developed using Python + Streamlit")
-
-# ==========================================
-# 9. DISPLAY CHAT HISTORY
-# ==========================================
-
+# Display previous messages
 for message in st.session_state.messages:
-
     with st.chat_message(message["role"]):
-
         st.markdown(message["content"])
 
-# ==========================================
-# 10. USER INPUT
-# ==========================================
+# User input
+user_prompt = st.chat_input("Ask me anything...")
 
-prompt = st.chat_input("💬 Type your question here...")
-
-if prompt:
-
-    # Display user question
-    with st.chat_message("user"):
-        st.markdown(prompt)
-
-    # Save user message
+if user_prompt:
+    # Display user message
     st.session_state.messages.append({
         "role": "user",
-        "content": prompt
+        "content": user_prompt
     })
 
-    # ======================================
-    # 11. GENERATE AI RESPONSE
-    # ======================================
+    with st.chat_message("user"):
+        st.markdown(user_prompt)
 
-    try:
-
-        with st.chat_message("assistant"):
-
-            with st.spinner("🤖 Gemini is thinking..."):
-
-                # Prepare conversation history
+    # Generate AI response
+    with st.chat_message("assistant"):
+        with st.spinner("Gemini is thinking..."):
+            try:
                 conversation = []
 
                 for message in st.session_state.messages:
-
                     role = (
-                        "user"
-                        if message["role"] == "user"
-                        else "model"
+                        "model"
+                        if message["role"] == "assistant"
+                        else "user"
                     )
 
                     conversation.append({
                         "role": role,
-                        "parts": [
-                            {"text": message["content"]}
-                        ]
+                        "parts": [{"text": message["content"]}]
                     })
 
-                # Generate response
                 response = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
                     contents=conversation
@@ -227,18 +126,14 @@ if prompt:
                 answer = response.text
 
                 if not answer:
-                    answer = "Sorry, I could not generate an answer."
+                    answer = "Sorry, I couldn't generate a response."
 
-                # Display response
                 st.markdown(answer)
 
-        # Save assistant response
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": answer
-        })
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": answer
+                })
 
-    except Exception as error:
-
-        st.error(f"Something went wrong: {error}")
-
+            except Exception as e:
+                st.error(f"Something went wrong: {e}")
